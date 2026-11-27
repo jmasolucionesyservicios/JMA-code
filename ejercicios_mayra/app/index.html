@@ -1,0 +1,473 @@
+<title>Fuerza para correr</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one column training log — sticky header (person + date + week), exercise cards with series rows, history at the end. */
+:root {
+  --bg: #eef1f6;
+  --surface: #ffffff;
+  --surface-2: #e3e8f1;
+  --ink: #141a2b;
+  --muted: #5b6479;
+  --line: #d3d9e5;
+  --accent: #2f3fd6;      /* the navy-violet of the reel's leg */
+  --accent-ink: #ffffff;
+  --gold: #b98400;        /* the reel's yellow numbers, darkened for light bg */
+  --gold-bg: #fff3cf;
+  --done: #158a55;
+  --done-bg: #dcf3e7;
+  --warn: #c2410c;
+  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1424; --surface: #181f35; --surface-2: #222b46; --ink: #e8ecf7; --muted: #9aa4bf;
+    --line: #2c3654; --accent: #7d8bff; --accent-ink: #0f1424; --gold: #ffc93d; --gold-bg: #3a3014;
+    --done: #4ad49a; --done-bg: #143327; --warn: #ff8a5c; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1424; --surface: #181f35; --surface-2: #222b46; --ink: #e8ecf7; --muted: #9aa4bf;
+  --line: #2c3654; --accent: #7d8bff; --accent-ink: #0f1424; --gold: #ffc93d; --gold-bg: #3a3014;
+  --done: #4ad49a; --done-bg: #143327; --warn: #ff8a5c; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.45; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+.wrap { max-width: 680px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
+header.top .wrap { padding-block: 12px; display: grid; gap: 10px; }
+.row1 { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-family: var(--display); font-weight: 800; font-size: 26px; letter-spacing: .01em; margin: 0; text-transform: uppercase; line-height: 1; }
+h1 span { color: var(--accent); }
+.people { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; gap: 2px; }
+.people button { border: 0; background: transparent; padding: 6px 14px; border-radius: 999px; font-weight: 600; font-size: 14px; color: var(--muted); }
+.people button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.row2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.datebox { display: flex; align-items: center; gap: 6px; }
+.datebox input { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 5px 8px; font-size: 14px; }
+.ghost { border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 5px 10px; font-size: 13px; font-weight: 500; }
+.week { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.dots { display: flex; gap: 4px; }
+.dot { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: var(--surface-2); color: var(--muted); }
+.dot.on { background: var(--done); color: #fff; }
+.dot.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.week b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+main .wrap { padding-block: 18px 40px; display: grid; gap: 14px; }
+.dose { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dose div { background: var(--gold-bg); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.dose strong { display: block; font-family: var(--display); font-size: 28px; line-height: 1; color: var(--gold); font-weight: 800; font-variant-numeric: tabular-nums; }
+.dose span { font-size: 12px; color: var(--ink); }
+.status { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; align-items: center; min-height: 18px; }
+.status .pill { padding: 2px 8px; border-radius: 999px; background: var(--surface-2); }
+.status .pill.ok { background: var(--done-bg); color: var(--done); }
+.status .pill.warn { background: var(--gold-bg); color: var(--warn); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.card.complete { border-color: var(--done); }
+.head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.num { font-family: var(--display); font-weight: 800; font-size: 22px; width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; background: var(--gold-bg); color: var(--gold); }
+.card.complete .num { background: var(--done-bg); color: var(--done); }
+.title { min-width: 0; }
+.title h2 { font-family: var(--display); font-weight: 700; font-size: 21px; margin: 0; line-height: 1.1; text-wrap: balance; }
+.muscle { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+.count { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; padding-top: 4px; }
+.cue { font-size: 14px; color: var(--muted); margin: 0; }
+.prev { font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.prev .chip { padding: 2px 8px; border-radius: 999px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
+.prev .chip.up { background: var(--gold-bg); color: var(--warn); font-weight: 600; }
+
+details.vid summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+details.vid summary::-webkit-details-marker { display: none; }
+details.vid summary::before { content: "▶"; font-size: 10px; }
+details.vid[open] summary::before { content: "▼"; }
+details.vid video { display: block; margin-top: 8px; width: 100%; max-width: 240px; aspect-ratio: 9/16; border-radius: 10px; background: #000; }
+
+.sets { display: grid; gap: 6px; }
+.set { display: grid; grid-template-columns: 54px minmax(0,1fr) minmax(0,1fr) 44px; gap: 8px; align-items: center; }
+.set .lbl { font-size: 12px; color: var(--muted); font-weight: 600; }
+.field { position: relative; min-width: 0; }
+.field input { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 34px 8px 10px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.field input::placeholder { color: var(--muted); opacity: .45; }
+.field em { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 12px; color: var(--muted); pointer-events: none; }
+.check { width: 44px; height: 40px; border-radius: 10px; border: 1.5px solid var(--line); background: transparent; font-size: 18px; color: var(--muted); }
+.check[aria-pressed="true"] { background: var(--done); border-color: var(--done); color: #fff; }
+.set.ok .field input { border-color: var(--done); }
+.setsbar { display: flex; gap: 8px; }
+.setsbar button { border: 0; background: none; color: var(--muted); font-size: 12.5px; padding: 2px 0; text-decoration: underline; text-underline-offset: 3px; }
+
+.history h3 { font-family: var(--display); font-size: 20px; text-transform: uppercase; margin: 10px 0 6px; }
+.history ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.history li + li { border-top: 1px solid var(--line); }
+.history button { width: 100%; border: 0; background: none; display: flex; justify-content: space-between; gap: 10px; padding: 11px 14px; text-align: left; }
+.history button span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+.history .empty { padding: 14px; color: var(--muted); font-size: 14px; }
+.foot { font-size: 12px; color: var(--muted); }
+.rename { border: 0; background: none; color: var(--muted); font-size: 12px; text-decoration: underline; padding: 0; }
+.renamebox { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.renamebox input { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 5px 8px; width: 120px; }
+
+@media (max-width: 460px) {
+  .week { margin-left: 0; width: 100%; justify-content: space-between; }
+  .set { grid-template-columns: 44px minmax(0,1fr) minmax(0,1fr) 42px; gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <div class="row1">
+      <h1>Fuerza <span>para correr</span></h1>
+      <div class="people" role="group" aria-label="Quién entrena">
+        <button id="p-a" data-p="a" aria-pressed="true">Mayra</button>
+        <button id="p-b" data-p="b" aria-pressed="false">Yo</button>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="datebox">
+        <input type="date" id="fecha" aria-label="Fecha de la sesión">
+        <button class="ghost" id="hoy">Hoy</button>
+      </div>
+      <div class="week" aria-label="Días entrenados esta semana">
+        <div class="dots" id="dots"></div>
+        <span><b id="wcount">0</b> de 2–3 días</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="dose">
+      <div><strong>2–3</strong><span>días por semana</span></div>
+      <div><strong>8–12</strong><span>repeticiones por serie</span></div>
+      <div><strong>3</strong><span>series; las últimas reps deben costar</span></div>
+    </div>
+    <div class="status" id="status"><span class="pill">Conectando…</span></div>
+    <div id="cards" class="list" style="display:grid;gap:14px"></div>
+    <section class="history">
+      <h3 id="histtitle">Historial</h3>
+      <ul id="hist"><li class="empty">Aún no hay sesiones. Apunta la primera serie arriba.</li></ul>
+    </section>
+    <div class="foot" id="foot">
+      <div class="renamebox" id="renamebox" hidden>
+        <input id="name-a" aria-label="Nombre 1" maxlength="20">
+        <input id="name-b" aria-label="Nombre 2" maxlength="20">
+        <button class="ghost" id="name-save">Guardar nombres</button>
+      </div>
+      <button class="rename" id="rename-open">Cambiar nombres</button>
+      · Ejercicios del reel de @fisio_podologia (fuentes: Dorn 2012, Lauersen 2014, Blagrove 2018, Taddei 2020).
+    </div>
+  </div>
+</main>
+
+<script>
+const EX = [
+  { id: "e1", n: "1", name: "Puntillas con la rodilla estirada", muscle: "Gemelo", vid: 1,
+    cue: "De pie, con la punta del pie en un escalón y el talón en el aire. Sube de puntillas sin doblar la rodilla y baja despacio.", unit: "kg extra" },
+  { id: "e2", n: "2", name: "Puntillas sentado con peso", muscle: "Sóleo", vid: 2,
+    cue: "Sentado, con la rodilla doblada y peso encima del muslo (mancuerna, mochila…). Sube el talón y baja despacio.", unit: "kg" },
+  { id: "e3", n: "3", name: "Sentadilla búlgara", muscle: "Cuádriceps y glúteo", vid: 3,
+    cue: "El pie de atrás apoyado en un banco o silla. Baja doblando la pierna de delante. Apunta las reps por pierna.", unit: "kg" },
+  { id: "e4", n: "4", name: "Elevación de pierna tumbado de lado", muscle: "Glúteo medio", vid: 4,
+    cue: "Tumbado de lado, sube la pierna de arriba con el talón un poco hacia atrás. Evita que la rodilla se vaya hacia dentro al correr. Reps por pierna.", unit: "kg tobillera" },
+  { id: "e5a", n: "5a", name: "Pie corto", muscle: "Core del pie · planta", vid: 5,
+    cue: "Sin encoger los dedos, haz que suba el arco de la planta.", unit: "kg", noKg: true },
+  { id: "e5b", n: "5b", name: "Puntillas con pelota entre los talones", muscle: "Core del pie · tibial posterior", vid: 5,
+    cue: "Aprieta una pelota pequeña entre los talones y sube de puntillas.", unit: "kg extra" },
+];
+const DEFAULT_SETS = 3;
+const NAMES = { a: "Mayra", b: "Yo" };
+
+const $ = (s) => document.querySelector(s);
+const pad = (n) => String(n).padStart(2, "0");
+const iso = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const parseIso = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const todayIso = () => iso(new Date());
+const fmtDate = (s) => parseIso(s).toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" });
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+const state = {
+  person: lsGet("fpc.person", "a") === "b" ? "b" : "a",
+  date: todayIso(),
+  sessions: {},          // id -> doc body
+  names: { ...NAMES },
+  mode: "loading",       // loading | shared | local | readonly
+};
+const docId = (p, d) => p + "_" + d;
+
+/* ---------- storage ---------- */
+let db = null, pendingIds = new Set(), saveTimers = {}, canWrite = true;
+
+function localLoad() { state.sessions = lsGet("fpc.sessions", {}); state.names = { ...NAMES, ...lsGet("fpc.names", {}) }; }
+function localSave() { lsSet("fpc.sessions", state.sessions); lsSet("fpc.names", state.names); }
+
+function scheduleSave(id) {
+  clearTimeout(saveTimers[id]);
+  pendingIds.add(id);
+  setStatus();
+  saveTimers[id] = setTimeout(() => flush(id), 600);
+}
+let writing = {};
+async function flush(id) {
+  if (state.mode !== "shared") { localSave(); pendingIds.delete(id); setStatus(); return; }
+  if (writing[id]) { saveTimers[id] = setTimeout(() => flush(id), 300); return; }
+  writing[id] = true;
+  const body = JSON.parse(JSON.stringify(state.sessions[id]));
+  try {
+    if (isEmpty(body)) await db.doc("sesiones/" + id).delete();
+    else await db.doc("sesiones/" + id).set(body);
+    pendingIds.delete(id);
+  } catch (e) {
+    if (e && e.code === "invalid_argument") { canWrite = false; state.mode = "readonly"; render(); }
+    else if (e && e.code === "unavailable") { setTimeout(() => flush(id), 1500 + Math.random() * 1000); }
+    else { setStatus("No se ha podido guardar (" + (e && e.code || "error") + "). Vuelve a intentarlo."); }
+  } finally { writing[id] = false; setStatus(); }
+}
+function isEmpty(body) {
+  return !Object.values(body.ex || {}).some((sets) => sets.some((s) => s.ok || s.r !== "" || s.kg !== ""));
+}
+
+function setStatus(msg) {
+  const el = $("#status");
+  el.textContent = "";
+  const pill = document.createElement("span");
+  pill.className = "pill";
+  if (msg) { pill.classList.add("warn"); pill.textContent = msg; }
+  else if (state.mode === "loading") pill.textContent = "Conectando…";
+  else if (state.mode === "readonly") { pill.classList.add("warn"); pill.textContent = "Solo lectura: pide acceso de colaborador para apuntar"; }
+  else if (pendingIds.size) pill.textContent = "Guardando…";
+  else if (state.mode === "shared") { pill.classList.add("ok"); pill.textContent = "Guardado · lo veis los dos"; }
+  else { pill.classList.add("warn"); pill.textContent = "Guardado solo en este dispositivo"; }
+  el.appendChild(pill);
+}
+
+/* ---------- session helpers ---------- */
+function getSession(p, d) {
+  return state.sessions[docId(p, d)] || null;
+}
+function ensureSession(p, d) {
+  const id = docId(p, d);
+  if (!state.sessions[id]) state.sessions[id] = { persona: p, fecha: d, ex: {} };
+  else state.sessions[id] = JSON.parse(JSON.stringify(state.sessions[id]));
+  return state.sessions[id];
+}
+function setsFor(sess, exId) {
+  const s = sess && sess.ex && sess.ex[exId];
+  if (s && s.length) return s;
+  return Array.from({ length: DEFAULT_SETS }, () => ({ r: "", kg: "", ok: false }));
+}
+function previousFor(p, d, exId) {
+  const ids = Object.values(state.sessions)
+    .filter((s) => s.persona === p && s.fecha < d && s.ex && s.ex[exId] && s.ex[exId].some((x) => x.ok))
+    .sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+  return ids[0] || null;
+}
+function doneCount(sess) {
+  if (!sess) return 0;
+  return EX.filter((e) => (sess.ex[e.id] || []).some((s) => s.ok)).length;
+}
+
+/* ---------- render ---------- */
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids) if (c != null) n.append(c);
+  return n;
+}
+
+function renderPeople() {
+  for (const p of ["a", "b"]) {
+    const b = $("#p-" + p);
+    b.textContent = state.names[p] || NAMES[p];
+    b.setAttribute("aria-pressed", String(state.person === p));
+  }
+  $("#histtitle").textContent = "Historial de " + (state.names[state.person] || NAMES[state.person]);
+}
+
+function renderWeek() {
+  const d = parseIso(state.date);
+  const monday = new Date(d); monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const letters = ["L", "M", "X", "J", "V", "S", "D"];
+  const dots = $("#dots"); dots.textContent = "";
+  let count = 0;
+  for (let i = 0; i < 7; i++) {
+    const day = new Date(monday); day.setDate(monday.getDate() + i);
+    const s = getSession(state.person, iso(day));
+    const on = doneCount(s) > 0;
+    if (on) count++;
+    const dot = el("span", { class: "dot" + (on ? " on" : "") + (iso(day) === state.date ? " today" : ""), text: letters[i], title: fmtDate(iso(day)) });
+    dots.append(dot);
+  }
+  $("#wcount").textContent = count;
+}
+
+function renderCards() {
+  const wrap = $("#cards");
+  wrap.textContent = "";
+  const sess = getSession(state.person, state.date);
+  const ro = state.mode === "readonly";
+  for (const e of EX) {
+    const sets = setsFor(sess, e.id);
+    const ok = sets.filter((s) => s.ok).length;
+    const complete = ok >= sets.length && sets.length > 0;
+    const prevSess = previousFor(state.person, state.date, e.id);
+
+    const head = el("div", { class: "head" },
+      el("div", { class: "num", text: e.n }),
+      el("div", { class: "title" }, el("div", { class: "muscle", text: e.muscle }), el("h2", { text: e.name })),
+      el("div", { class: "count", text: ok + "/" + sets.length + " series" }));
+
+    let prev = null;
+    if (prevSess) {
+      const ps = prevSess.ex[e.id].filter((s) => s.ok);
+      const reps = ps.map((s) => s.r || "–").join(" · ");
+      const kgs = ps.map((s) => Number(s.kg)).filter((x) => x > 0);
+      const allTop = ps.length >= 3 && ps.every((s) => Number(s.r) >= 12);
+      prev = el("div", { class: "prev" },
+        el("span", { text: "Última vez (" + fmtDate(prevSess.fecha) + "):" }),
+        el("span", { class: "chip", text: reps + " reps" }),
+        kgs.length && !e.noKg ? el("span", { class: "chip", text: Math.max(...kgs) + " kg" }) : null,
+        allTop ? el("span", { class: "chip up", text: e.noKg ? "12+ en todas: más difícil" : "12+ en todas: sube peso" }) : null);
+    }
+
+    const video = el("video", { controls: true, playsinline: true, preload: "none", poster: "videos/" + e.vid + ".jpg", src: "videos/" + e.vid + ".mp4" });
+    const vid = el("details", { class: "vid" }, el("summary", { text: "Ver cómo se hace" }), video);
+    vid.addEventListener("toggle", () => { if (!vid.open) video.pause(); });
+
+    const setsEl = el("div", { class: "sets" });
+    sets.forEach((s, i) => {
+      const row = el("div", { class: "set" + (s.ok ? " ok" : "") });
+      const reps = el("input", { id: e.id + "-r" + i, type: "number", inputmode: "numeric", min: "0", max: "99", placeholder: "10", value: s.r, "aria-label": "Repeticiones serie " + (i + 1), disabled: ro });
+      const kg = el("input", { id: e.id + "-k" + i, type: "number", inputmode: "decimal", min: "0", step: "0.5", placeholder: e.noKg ? "—" : "0", value: s.kg, "aria-label": "Peso serie " + (i + 1), disabled: ro || e.noKg });
+      const onInput = () => {
+        const se = ensureSession(state.person, state.date);
+        se.ex[e.id] = setsFor(se, e.id).map((x) => ({ ...x }));
+        se.ex[e.id][i].r = reps.value === "" ? "" : Number(reps.value);
+        se.ex[e.id][i].kg = kg.value === "" ? "" : Number(kg.value);
+        scheduleSave(docId(state.person, state.date));
+      };
+      reps.addEventListener("input", onInput);
+      kg.addEventListener("input", onInput);
+      const check = el("button", { id: e.id + "-c" + i, class: "check", "aria-pressed": String(!!s.ok), "aria-label": "Serie " + (i + 1) + " hecha", text: "✓", disabled: ro });
+      check.addEventListener("click", () => {
+        const se = ensureSession(state.person, state.date);
+        se.ex[e.id] = setsFor(se, e.id).map((x) => ({ ...x }));
+        const cur = se.ex[e.id][i];
+        cur.r = reps.value === "" ? "" : Number(reps.value);
+        cur.kg = kg.value === "" ? "" : Number(kg.value);
+        cur.ok = !cur.ok;
+        if (cur.ok && cur.r === "") cur.r = Number(reps.placeholder);
+        scheduleSave(docId(state.person, state.date));
+        render();
+      });
+      row.append(el("span", { class: "lbl", text: "Serie " + (i + 1) }),
+        el("div", { class: "field" }, reps, el("em", { text: "reps" })),
+        el("div", { class: "field" }, kg, el("em", { text: e.noKg ? "" : "kg" })),
+        check);
+      setsEl.append(row);
+    });
+
+    const bar = el("div", { class: "setsbar" });
+    if (!ro) {
+      bar.append(el("button", { text: "+ Añadir serie", onclick: () => {
+        const se = ensureSession(state.person, state.date);
+        se.ex[e.id] = setsFor(se, e.id).map((x) => ({ ...x })).concat([{ r: "", kg: "", ok: false }]);
+        scheduleSave(docId(state.person, state.date)); render();
+      } }));
+      if (sets.length > 1) bar.append(el("button", { text: "Quitar última", onclick: () => {
+        const se = ensureSession(state.person, state.date);
+        se.ex[e.id] = setsFor(se, e.id).slice(0, -1).map((x) => ({ ...x }));
+        scheduleSave(docId(state.person, state.date)); render();
+      } }));
+    }
+
+    wrap.append(el("article", { class: "card" + (complete ? " complete" : "") },
+      head, el("p", { class: "cue", text: e.cue }), prev, vid, setsEl, bar));
+  }
+}
+
+function renderHistory() {
+  const ul = $("#hist"); ul.textContent = "";
+  const list = Object.values(state.sessions)
+    .filter((s) => s.persona === state.person && doneCount(s) > 0)
+    .sort((a, b) => (a.fecha < b.fecha ? 1 : -1)).slice(0, 20);
+  if (!list.length) { ul.append(el("li", { class: "empty", text: "Aún no hay sesiones. Marca la primera serie con ✓ y aparecerá aquí." })); return; }
+  for (const s of list) {
+    ul.append(el("li", {}, el("button", { onclick: () => { state.date = s.fecha; $("#fecha").value = s.fecha; render(); window.scrollTo({ top: 0 }); } },
+      el("span", { text: fmtDate(s.fecha) }),
+      el("span", { text: doneCount(s) + " de " + EX.length + " ejercicios" }))));
+  }
+}
+
+let deferRender = false;
+function render() {
+  renderPeople(); renderWeek(); renderCards(); renderHistory(); setStatus();
+}
+function softRender() {
+  const a = document.activeElement;
+  if (a && a.tagName === "INPUT" && a.closest("#cards")) { deferRender = true; renderPeople(); renderWeek(); renderHistory(); setStatus(); return; }
+  render();
+}
+document.addEventListener("focusout", () => setTimeout(() => {
+  const a = document.activeElement;
+  if (deferRender && !(a && a.tagName === "INPUT" && a.closest("#cards"))) { deferRender = false; render(); }
+}, 0));
+
+/* ---------- controls ---------- */
+for (const p of ["a", "b"]) $("#p-" + p).addEventListener("click", () => { state.person = p; lsSet("fpc.person", p); render(); });
+$("#fecha").value = state.date;
+$("#fecha").addEventListener("change", (ev) => { if (ev.target.value) { state.date = ev.target.value; render(); } });
+$("#hoy").addEventListener("click", () => { state.date = todayIso(); $("#fecha").value = state.date; render(); });
+$("#rename-open").addEventListener("click", () => {
+  $("#name-a").value = state.names.a; $("#name-b").value = state.names.b;
+  $("#renamebox").hidden = false; $("#rename-open").hidden = true;
+});
+$("#name-save").addEventListener("click", async () => {
+  state.names = { a: $("#name-a").value.trim() || NAMES.a, b: $("#name-b").value.trim() || NAMES.b };
+  $("#renamebox").hidden = true; $("#rename-open").hidden = false;
+  render();
+  if (state.mode === "shared") { try { await db.doc("config/nombres").set(state.names); } catch {} }
+  else localSave();
+});
+
+/* ---------- boot ---------- */
+render();
+(async () => {
+  let api = null;
+  try { api = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch { api = null; }
+  if (!api) { state.mode = "local"; localLoad(); render(); return; }
+  db = api;
+  try {
+    const user = await window.claude.use("user");
+    if (user && (await user.can("data.write")) === false) { canWrite = false; }
+  } catch {}
+  state.mode = canWrite ? "shared" : "readonly";
+  const timer = setTimeout(() => setStatus("Sin conexión con los datos todavía; lo que apuntes puede no guardarse"), 10000);
+  db.collection("sesiones").onSnapshot((snap) => {
+    if (!snap.metadata.fromCache) clearTimeout(timer);
+    const next = {};
+    for (const d of snap.docs) next[d.id] = d.data();
+    for (const id of pendingIds) if (state.sessions[id]) next[id] = state.sessions[id];
+    state.sessions = next;
+    softRender();
+  }, (err) => { clearTimeout(timer); setStatus("No se pueden cargar los datos (" + err.code + ")"); });
+  db.doc("config/nombres").onSnapshot((d) => {
+    if (d.exists) { state.names = { ...NAMES, ...d.data() }; renderPeople(); }
+  }, () => {});
+  render();
+})();
+</script>
