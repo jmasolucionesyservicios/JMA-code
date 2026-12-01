@@ -35,7 +35,7 @@
 body[data-p="mayra"] { --p: var(--mayra); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.45; padding-bottom: 120px; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.45; padding-bottom: 200px; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
 .wrap { max-width: 680px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 button, input, textarea { font: inherit; color: inherit; }
@@ -109,18 +109,24 @@ textarea { width: 100%; min-height: 64px; border: 1px solid var(--line); backgro
 .legend { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
 .legend b { color: var(--ink); }
 
-/* Rest timer */
+/* Rest timers: one row per person, independent */
 .timer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--ink); color: var(--bg); padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: 0 -6px 24px rgba(0,0,0,.25); }
-.timer .wrap { padding-block: 12px; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; }
-.tlabel { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; opacity: .75; }
-.tclock { font-family: var(--display); font-size: 48px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.timer .wrap { padding-block: 8px; display: grid; gap: 4px; }
+.trow { --c: var(--jose); display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; align-items: center; padding-block: 6px; }
+.trow + .trow { border-top: 1px solid rgba(127,127,127,.35); }
+.trow[data-who="mayra"] { --c: var(--mayra); }
+.twho { border: 0; background: none; padding: 0; text-align: left; color: inherit; min-width: 0; }
+.tlabel { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tlabel b { color: var(--c); opacity: 1; }
+.tclock { font-family: var(--display); font-size: 44px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.timer.two .tclock { font-size: 34px; }
 .tclock.go { color: var(--done); }
-.tbar { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: rgba(127,127,127,.35); position: relative; overflow: hidden; }
-.tbar div { position: absolute; inset: 0 auto 0 0; background: var(--p); }
-.tbar .zone { position: absolute; top: 0; bottom: 0; right: 0; width: 12.5%; background: var(--done); opacity: .45; }
+.tbar { grid-column: 1 / -1; height: 7px; border-radius: 4px; background: rgba(127,127,127,.35); position: relative; overflow: hidden; }
+.tbar .fill { position: absolute; inset: 0 auto 0 0; background: var(--c); }
+.tbar .zone { position: absolute; top: 0; bottom: 0; right: 0; background: var(--done); opacity: .45; }
 .tbtns { display: flex; gap: 6px; }
-.tbtns button { border: 1px solid rgba(127,127,127,.5); background: transparent; color: inherit; border-radius: 10px; padding: 10px 12px; font-weight: 600; }
-.tbtns button.main { background: var(--p); border-color: var(--p); color: var(--p-ink); }
+.tbtns button { border: 1px solid rgba(127,127,127,.5); background: transparent; color: inherit; border-radius: 10px; padding: 9px 12px; font-weight: 600; }
+.tbtns button.main { background: var(--c); border-color: var(--c); color: var(--p-ink); }
 
 /* History */
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -171,15 +177,16 @@ textarea { width: 100%; min-height: 64px; border: 1px solid var(--line); backgro
 
 <div class="timer" id="timer" hidden>
   <div class="wrap">
-    <div>
-      <div class="tlabel" id="tlabel">Descanso</div>
-      <div class="tclock" id="tclock">2:00</div>
+    <div class="trow" id="tr-jose" data-who="jose" hidden>
+      <button class="twho" data-go="jose"><div class="tlabel"><b>José</b> · <span class="tl">Descanso</span></div><div class="tclock">2:00</div></button>
+      <div class="tbtns"><button data-plus="jose">+15″</button><button class="main" data-skip="jose">Listo</button></div>
+      <div class="tbar"><span class="zone"></span><div class="fill"></div></div>
     </div>
-    <div class="tbtns">
-      <button id="tplus">+15″</button>
-      <button id="tskip" class="main">Listo</button>
+    <div class="trow" id="tr-mayra" data-who="mayra" hidden>
+      <button class="twho" data-go="mayra"><div class="tlabel"><b>Mayra</b> · <span class="tl">Descanso</span></div><div class="tclock">2:00</div></button>
+      <div class="tbtns"><button data-plus="mayra">+15″</button><button class="main" data-skip="mayra">Listo</button></div>
+      <div class="tbar"><span class="zone"></span><div class="fill"></div></div>
     </div>
-    <div class="tbar"><div id="tfill"></div><span class="zone" id="tzone"></span></div>
   </div>
 </div>
 
@@ -519,42 +526,57 @@ function renderPeople() {
   });
 }
 
-/* ---------- timer ---------- */
-let T = null, tInt = null, beeped = {}, actx = null, wake = null;
-function beep(n) {
+/* ---------- timer: uno por persona, independientes ---------- */
+const TM = { jose: null, mayra: null };
+let tInt = null, actx = null, wake = null;
+function beep(n, who) {
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     for (let k = 0; k < n; k++) {
       const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + k * 0.25;
-      o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
+      o.frequency.value = who === "mayra" ? 660 : 880; o.connect(g); g.connect(actx.destination);
       g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
       o.start(t0); o.stop(t0 + 0.2);
     }
   } catch {}
   try { navigator.vibrate && navigator.vibrate(n > 1 ? [200, 100, 200] : 200); } catch {}
 }
-function startTimer(r) {
-  T = { ...r, end: Date.now() + r.total * 1000 }; beeped = {};
-  $("timer").hidden = false; $("tlabel").textContent = r.label;
-  $("tzone").style.width = r.ready ? `${((r.total - r.ready) / r.total) * 100}%` : "0";
+function startTimer(who, r) {
+  TM[who] = { ...r, end: Date.now() + r.total * 1000, beeped: {} };
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume && actx.resume(); } catch {}
   try { if ("wakeLock" in navigator && !wake) navigator.wakeLock.request("screen").then((w) => { wake = w; w.addEventListener("release", () => (wake = null)); }).catch(() => {}); } catch {}
-  clearInterval(tInt); tInt = setInterval(tick, 250); tick();
+  if (!tInt) tInt = setInterval(tick, 250);
+  tick();
 }
+function stopTimer(who) { TM[who] = null; tick(); }
 function tick() {
-  if (!T) return;
-  const left = Math.max(0, (T.end - Date.now()) / 1000), el = T.total - left;
-  const s = Math.ceil(left);
-  $("tclock").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  $("tfill").style.width = `${Math.min(100, (el / T.total) * 100)}%`;
-  const ready = T.ready && el >= T.ready;
-  $("tclock").classList.toggle("go", !!ready || left <= 0);
-  if (ready && !beeped.r) { beeped.r = 1; beep(1); $("tlabel").textContent = "Ya puedes · " + T.label; }
-  if (left <= 0 && !beeped.e) { beeped.e = 1; beep(2); $("tlabel").textContent = "¡A por la siguiente!"; setTimeout(() => { if (T && Date.now() >= T.end) stopTimer(); }, 4000); }
+  let active = 0;
+  for (const who of ["jose", "mayra"]) {
+    const T = TM[who], row = $("tr-" + who);
+    if (!T) { row.hidden = true; continue; }
+    active++; row.hidden = false;
+    const left = Math.max(0, (T.end - Date.now()) / 1000), el = T.total - left, s = Math.ceil(left);
+    const clock = row.querySelector(".tclock"), lab = row.querySelector(".tl");
+    clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    row.querySelector(".fill").style.width = `${Math.min(100, (el / T.total) * 100)}%`;
+    row.querySelector(".zone").style.width = T.ready ? `${((T.total - T.ready) / T.total) * 100}%` : "0";
+    const ready = T.ready && el >= T.ready;
+    clock.classList.toggle("go", !!ready || left <= 0);
+    lab.textContent = left <= 0 ? "¡A por la siguiente!" : ready ? "Ya puedes · " + T.label : T.label;
+    if (ready && !T.beeped.r) { T.beeped.r = 1; beep(1, who); }
+    if (left <= 0 && !T.beeped.e) { T.beeped.e = 1; beep(2, who); }
+    if (left <= 0 && Date.now() - T.end > 4000) { TM[who] = null; row.hidden = true; active--; }
+  }
+  $("timer").hidden = !active;
+  $("timer").classList.toggle("two", active > 1);
+  if (!active && tInt) { clearInterval(tInt); tInt = null; }
 }
-function stopTimer() { T = null; clearInterval(tInt); $("timer").hidden = true; }
-$("tskip").onclick = stopTimer;
-$("tplus").onclick = () => { if (T) { T.end += 15000; T.total += 15; if (T.ready) T.ready += 15; beeped = {}; $("tzone").style.width = T.ready ? `${((T.total - T.ready) / T.total) * 100}%` : "0"; tick(); } };
+$("timer").addEventListener("click", (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.skip) stopTimer(t.dataset.skip);
+  else if (t.dataset.plus) { const T = TM[t.dataset.plus]; if (T) { T.end += 15000; T.total += 15; if (T.ready) T.ready += 15; T.beeped = {}; tick(); } }
+  else if (t.dataset.go && t.dataset.go !== S.persona) document.getElementById("p-" + t.dataset.go).click();
+});
 
 /* ---------- events ---------- */
 $("entreno").addEventListener("input", (e) => {
@@ -576,7 +598,7 @@ $("entreno").addEventListener("click", (e) => {
   row.classList.toggle("ok", r.ok); b.setAttribute("aria-pressed", r.ok);
   b.closest(".card").classList.toggle("done", cur.ej[ex.id].every((x) => x.ok));
   renderProgress(); renderPeople(); dirty = true; saveNow();
-  if (r.ok) startTimer(restAfter(ex, i));
+  if (r.ok) startTimer(S.persona, restAfter(ex, i));
 });
 $("hist").addEventListener("click", (e) => {
   const t = e.target;
