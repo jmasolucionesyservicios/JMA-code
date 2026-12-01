@@ -529,17 +529,20 @@ function renderPeople() {
 /* ---------- timer: uno por persona, independientes ---------- */
 const TM = { jose: null, mayra: null };
 let tInt = null, actx = null, wake = null;
-function beep(n, who) {
+// Pitidos de la cuenta atrás: a falta de 15″, 5″, 3, 2, 1 y uno largo y más agudo en 0 (¡go!).
+const MARKS = [15, 5, 3, 2, 1];
+function beep(n, who, go) {
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     for (let k = 0; k < n; k++) {
       const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + k * 0.25;
-      o.frequency.value = who === "mayra" ? 660 : 880; o.connect(g); g.connect(actx.destination);
-      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
-      o.start(t0); o.stop(t0 + 0.2);
+      o.frequency.value = (who === "mayra" ? 660 : 880) * (go ? 1.5 : 1); o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); const d = go ? 0.6 : 0.15;
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      o.start(t0); o.stop(t0 + d + 0.02);
     }
   } catch {}
-  try { navigator.vibrate && navigator.vibrate(n > 1 ? [200, 100, 200] : 200); } catch {}
+  try { navigator.vibrate && navigator.vibrate(go ? [400] : 120); } catch {}
 }
 function startTimer(who, r) {
   TM[who] = { ...r, end: Date.now() + r.total * 1000, beeped: {} };
@@ -562,9 +565,10 @@ function tick() {
     row.querySelector(".zone").style.width = T.ready ? `${((T.total - T.ready) / T.total) * 100}%` : "0";
     const ready = T.ready && el >= T.ready;
     clock.classList.toggle("go", !!ready || left <= 0);
-    lab.textContent = left <= 0 ? "¡A por la siguiente!" : ready ? "Ya puedes · " + T.label : T.label;
-    if (ready && !T.beeped.r) { T.beeped.r = 1; beep(1, who); }
-    if (left <= 0 && !T.beeped.e) { T.beeped.e = 1; beep(2, who); }
+    lab.textContent = left <= 0 ? "¡Go!" : ready ? "Ya puedes · " + T.label : T.label;
+    const crossed = MARKS.filter((m) => T.total > m && left <= m && !T.beeped[m]);
+    if (left <= 0 && !T.beeped.go) { T.beeped.go = 1; crossed.forEach((m) => (T.beeped[m] = 1)); beep(1, who, true); }
+    else if (crossed.length) { crossed.forEach((m) => (T.beeped[m] = 1)); beep(1, who); }
     if (left <= 0 && Date.now() - T.end > 4000) { TM[who] = null; row.hidden = true; active--; }
   }
   $("timer").hidden = !active;
