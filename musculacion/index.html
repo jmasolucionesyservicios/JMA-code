@@ -71,6 +71,18 @@ main .wrap { padding-block: 16px; display: grid; gap: 14px; }
 .meta b { color: var(--ink); font-weight: 600; }
 .rm { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); flex-shrink: 0; }
 .rm input { width: 62px; text-align: right; }
+.demo { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.demo summary { cursor: pointer; padding: 7px 10px; font-size: 13px; font-weight: 600; color: var(--p); list-style: none; display: flex; align-items: center; gap: 6px; }
+.demo summary::-webkit-details-marker { display: none; }
+.demo summary::before { content: "▸"; transition: transform .15s; }
+.demo[open] summary::before { transform: rotate(90deg); }
+.demo-body { display: grid; grid-template-columns: 124px minmax(0,1fr); gap: 12px; padding: 0 10px 10px; align-items: center; }
+.demo canvas { width: 124px; height: 124px; display: block; background: var(--surface); border-radius: 8px; }
+.cues { min-width: 0; display: grid; gap: 6px; font-size: 13px; }
+.cues ul { margin: 0; padding-left: 16px; display: grid; gap: 3px; }
+.cues a { color: var(--p); font-weight: 600; text-decoration: none; justify-self: start; }
+.cues a:hover { text-decoration: underline; }
+@media (max-width: 360px) { .demo-body { grid-template-columns: 1fr; justify-items: center; } }
 .last { font-size: 12.5px; color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 6px 10px; font-variant-numeric: tabular-nums; }
 .last b { color: var(--ink); }
 
@@ -235,6 +247,96 @@ function prevSession(exId) {
 }
 const rmOf = (exId) => num(((S.perfiles[S.persona] || {}).rm || {})[exId]);
 
+/* ---------- técnica: animaciones (vista lateral, suelo y = 180) ---------- */
+const TEC = {
+  sent_front: { q: "sentadilla frontal técnica", cues: ["Barra apoyada delante de los hombros, codos altos", "Tronco erguido; baja hasta pasar el paralelo", "Rodillas en la línea de las puntas de los pies"],
+    plate: "big", A: { H:[96,38],S:[100,56],E:[118,62],W:[112,52],Hp:[100,105],K:[101,142],An:[99,178],P:[116,52] },
+    B: { H:[98,80],S:[100,96],E:[118,102],W:[112,92],Hp:[78,138],K:[120,136],An:[99,178],P:[116,92] } },
+  sent_comp: { q: "sentadilla completa con barra técnica", cues: ["Barra sobre los trapecios, agarre firme", "Baja controlado hasta abajo, espalda neutra", "Sube empujando con todo el pie"],
+    plate: "big", A: { H:[102,38],S:[98,56],E:[86,70],W:[92,52],Hp:[100,105],K:[101,142],An:[99,178],P:[92,50] },
+    B: { H:[112,82],S:[102,96],E:[90,108],W:[96,92],Hp:[74,140],K:[122,136],An:[99,178],P:[96,90] } },
+  press_banca: { q: "press banca técnica", cues: ["Escápulas juntas y pies firmes en el suelo", "Baja la barra a la parte baja del pecho", "Codos a unos 45°, sube sin rebotar"],
+    plate: "big", bench: [36,128,100], A: { H:[46,116],S:[62,120],E:[64,96],W:[64,72],Hp:[118,122],K:[150,112],An:[152,178],P:[64,70] },
+    B: { H:[46,116],S:[62,120],E:[50,132],W:[66,106],Hp:[118,122],K:[150,112],An:[152,178],P:[66,104] } },
+  hip_thrust: { q: "hip thrust a una pierna técnica", cues: ["Parte alta de la espalda apoyada en el banco", "Empuja con el talón de la pierna apoyada", "Arriba: rodilla, cadera y hombro en línea; aprieta glúteo"],
+    plate: "mid", bench: [16,128,46], A: { H:[44,114],S:[58,124],E:[78,150],W:[96,158],Hp:[96,164],K:[130,138],An:[142,178],K2:[122,132],A2:[138,116],P:[98,152] },
+    B: { H:[46,112],S:[60,122],E:[84,128],W:[104,114],Hp:[106,120],K:[136,118],An:[142,178],K2:[130,92],A2:[148,104],P:[106,108] } },
+  dominadas: { q: "dominadas técnica", cues: ["Agarre algo más ancho que los hombros", "Desde brazos estirados, sube hasta pasar la barbilla", "Sin balanceo; baja controlado"],
+    bar: true, A: { H:[108,50],S:[100,62],E:[100,42],W:[100,22],Hp:[100,118],K:[104,148],An:[92,172] },
+    B: { H:[108,16],S:[100,32],E:[84,36],W:[100,22],Hp:[100,88],K:[104,118],An:[92,142] } },
+  pm_flamenco: { q: "peso muerto a una pierna técnica", cues: ["Apoyo en una pierna, rodilla un poco flexionada", "Cadera atrás mientras la otra pierna se estira hacia atrás", "Espalda recta; baja hasta notar el isquio"],
+    plate: "db", A: { H:[100,38],S:[100,56],E:[102,78],W:[103,100],Hp:[100,105],K:[101,142],An:[99,178],K2:[98,142],A2:[92,170],P:[103,102] },
+    B: { H:[158,90],S:[142,94],E:[142,116],W:[141,138],Hp:[96,106],K:[104,142],An:[99,178],K2:[60,104],A2:[24,100],P:[141,140] } },
+  subida_banco: { q: "subida a banco con mancuernas técnica", cues: ["Pie entero apoyado sobre el banco", "Sube empujando con la pierna de delante, sin impulso de la de atrás", "Baja controlado y alterna"],
+    plate: "db", box: [108,140], sc: 0.8, A: { H:[98,42],S:[96,58],E:[98,80],W:[98,102],Hp:[92,104],K:[122,100],An:[128,140],K2:[94,142],A2:[90,178],P:[98,104] },
+    B: { H:[128,2],S:[126,18],E:[128,40],W:[128,62],Hp:[126,66],K:[128,103],An:[127,140],K2:[120,100],A2:[112,128],P:[128,64] } },
+};
+const demoOpen = new Set(lsGet("m2.demoOpen", EX.map((e) => e.id)));
+const ytUrl = (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
+function demoHtml(ex) {
+  const t = TEC[ex.id];
+  return `<details class="demo" data-dex="${ex.id}" ${demoOpen.has(ex.id) ? "open" : ""}><summary>Cómo se hace</summary><div class="demo-body">
+    <canvas class="demo-cv" data-demo="${ex.id}" width="248" height="248" aria-label="Animación de ${ex.n}"></canvas>
+    <div class="cues"><ul>${t.cues.map((c) => `<li>${c}</li>`).join("")}</ul><a href="${ytUrl(t.q)}" target="_blank" rel="noopener">▶ Ver vídeos en YouTube</a></div></div></details>`;
+}
+document.addEventListener("toggle", (e) => {
+  const d = e.target; if (!d.dataset || !d.dataset.dex) return;
+  d.open ? demoOpen.add(d.dataset.dex) : demoOpen.delete(d.dataset.dex);
+  lsSet("m2.demoOpen", [...demoOpen]);
+}, true);
+const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+function phase(ms) {
+  const c = (ms % 2800) / 2800;
+  if (c < 0.15) return 0; if (c < 0.5) return ease((c - 0.15) / 0.35);
+  if (c < 0.65) return 1; return 1 - ease((c - 0.65) / 0.35);
+}
+let colCache = null;
+function cols() {
+  if (colCache) return colCache;
+  const cs = getComputedStyle(document.body);
+  const g = (n) => cs.getPropertyValue(n).trim();
+  return (colCache = { ink: g("--ink"), p: g("--p"), muted: g("--muted"), line: g("--line"), surf: g("--surface"), s2: g("--surface-2") });
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => (colCache = null));
+new MutationObserver(() => (colCache = null)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+function drawDemo(cv, f) {
+  const t = TEC[cv.dataset.demo]; if (!t) return;
+  const ctx = cv.getContext("2d"), c = cols();
+  const P = {}; for (const k in t.A) P[k] = [t.A[k][0] + (t.B[k][0] - t.A[k][0]) * f, t.A[k][1] + (t.B[k][1] - t.A[k][1]) * f];
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+  const s = cv.width / 200; ctx.scale(s, s);
+  if (t.sc) { ctx.translate(100, 180); ctx.scale(t.sc, t.sc); ctx.translate(-100, -180); }
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  const ln = (pts, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.stroke(); };
+  if (!t.bar) ln([[0, 181], [200, 181]], 2, c.line);
+  if (t.bench) { const [x, y, w] = t.bench; ctx.fillStyle = c.muted; ctx.fillRect(x, y, w, 8); ln([[x + 8, y + 8], [x + 8, 180]], 4, c.muted); ln([[x + w - 8, y + 8], [x + w - 8, 180]], 4, c.muted); }
+  if (t.box) { const [x, y] = t.box; ctx.fillStyle = c.s2; ctx.strokeStyle = c.muted; ctx.lineWidth = 2; ctx.fillRect(x, y, 70, 180 - y); ctx.strokeRect(x, y, 70, 180 - y); }
+  if (t.bar) { ln([[50, 20], [150, 20]], 5, c.muted); ln([[56, 20], [56, 0]], 4, c.muted); ln([[144, 20], [144, 0]], 4, c.muted); }
+  if (P.K2) ln([P.Hp, P.K2, P.A2], 7, c.muted);
+  ln([P.Hp, P.K, P.An], 8, c.ink);
+  if (!t.bar) ln([P.An, [P.An[0] + 11, P.An[1] + 1]], 6, c.ink);
+  ln([P.S, P.Hp], 9, c.ink);
+  ctx.fillStyle = c.ink; ctx.beginPath(); ctx.arc(P.H[0], P.H[1], 10, 0, Math.PI * 2); ctx.fill();
+  ln([P.S, P.E, P.W], 7, c.ink);
+  if (P.P) {
+    const r = t.plate === "big" ? 14 : t.plate === "mid" ? 11 : 6;
+    ctx.fillStyle = c.p; ctx.strokeStyle = c.surf; ctx.lineWidth = 2;
+    if (t.plate === "db") { ctx.fillRect(P.P[0] - 9, P.P[1] - 4, 18, 8); ctx.beginPath(); ctx.arc(P.P[0] - 9, P.P[1], 6, 0, 7); ctx.arc(P.P[0] + 9, P.P[1], 6, 0, 7); ctx.fill(); }
+    else { ctx.beginPath(); ctx.arc(P.P[0], P.P[1], r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = c.surf; ctx.beginPath(); ctx.arc(P.P[0], P.P[1], 3, 0, 7); ctx.fill(); }
+  }
+}
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function demoLoop(ms) {
+  const f = reduceMotion ? 1 : phase(ms);
+  document.querySelectorAll("canvas.demo-cv").forEach((cv) => {
+    if (!cv.closest("details")?.open || cv.closest("[hidden]")) return;
+    const r = cv.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
+    drawDemo(cv, f);
+  });
+  requestAnimationFrame(demoLoop);
+}
+requestAnimationFrame(demoLoop);
+
 /* ---------- render: entreno ---------- */
 function renderEntreno() {
   const el = $("entreno");
@@ -247,6 +349,7 @@ function renderEntreno() {
     const prevMax = prevRows ? Math.max(...prevRows.map((r) => num(r.kg) ?? -Infinity)) : null;
     h += `<section class="card${allOk ? " done" : ""}" data-card="${ex.id}"><div class="chead"><div><h2>${ex.n}</h2><div class="meta"><b>${ex.t === "d" ? "4×10" : "(6) + 3×4 + (4)"}</b> · rec. 1′45″–2′${ex.t === "p" ? " · 15″ antes de la última" : ""}</div></div>` +
       (ex.t === "p" ? `<label class="rm">RM <input class="num" id="rm-${ex.id}" data-rm="${ex.id}" inputmode="decimal" placeholder="kg" value="${rm ?? ""}"></label>` : "") + `</div>`;
+    h += demoHtml(ex);
     if (prev) h += `<div class="last">Última vez (${fmtDate(prev.fecha, { day: "numeric", month: "short" })}): <b>${prevRows.map((r) => kgTxt(num(r.kg))).join(" · ")}</b> kg${isFinite(prevMax) ? ` · máx <b>${kgTxt(prevMax)}</b>` : ""}</div>`;
     h += `<div class="series">`;
     rows.forEach((r, i) => {
@@ -469,7 +572,7 @@ function setTab(tab) {
   tab === "entreno" ? renderEntreno() : renderHist();
 }
 function renderAll() {
-  document.body.dataset.p = S.persona;
+  document.body.dataset.p = S.persona; colCache = null;
   document.querySelectorAll(".people button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === S.persona));
   S.tab === "entreno" ? renderEntreno() : renderHist();
 }
