@@ -425,66 +425,98 @@ function chart(list) {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Kilos máximos por día"><path d="${area}" fill="var(--p)" fill-opacity=".12"/>${grid}<path d="${line}" fill="none" stroke="var(--p)" stroke-width="2.5" stroke-linejoin="round"/>${dots}${lab}${val}</svg>`;
 }
 
-/* ---------- storage ---------- */
+/* ---------- storage ----------
+   Copia local siempre (localStorage) + nube (db). Al llegar datos de la nube se
+   fusionan por fecha de modificación (act): nunca se pierde lo apuntado en este móvil. */
+const seen = lsGet("m2.seen", {});      // id -> act visto en la nube
+const gone = new Set(lsGet("m2.gone", [])); // ids borrados aquí
+const backup = () => { lsSet("m2.sesiones", S.sesiones); lsSet("m2.seen", seen); lsSet("m2.gone", [...gone]); };
 function scheduleSave() {
   dirty = true;
   clearTimeout(saveT);
-  saveT = setTimeout(saveNow, 700);
+  saveT = setTimeout(saveNow, 600);
 }
-let saving = false;
-async function saveNow() {
-  if (saving) { saveT = setTimeout(saveNow, 400); return; }
-  saving = true;
+// Guarda al instante en el móvil y sube a la nube en segundo plano (una escritura en cola por entreno).
+function saveNow() {
+  clearTimeout(saveT);
   const id = sid();
   const data = JSON.parse(JSON.stringify({ ...cur, persona: S.persona, fecha: S.fecha, act: Date.now() }));
-  S.sesiones[id] = data;
-  try {
-    if (db) await db.collection("sesiones").doc(id).set(data);
-    else lsSet("m2.sesiones", S.sesiones);
-    setSync();
-  } catch (e) { $("sync").textContent = "No se pudo guardar. Revisa la conexión e inténtalo de nuevo."; }
-  saving = false; dirty = false;
+  S.sesiones[id] = data; gone.delete(id); dirty = false; backup();
+  queueWrite(id);
 }
+const chains = {};
+function queueWrite(id) {
+  if (!db) return;
+  chains[id] = (chains[id] || Promise.resolve()).then(async () => {
+    const d = S.sesiones[id]; if (!d || gone.has(id)) return;
+    try { await db.collection("sesiones").doc(id).set(d); seen[id] = d.act || 0; backup(); setSync(); }
+    catch (e) { $("sync").textContent = "Guardado en este móvil. La nube no respondió; se reintentará al volver la conexión."; }
+  });
+}
+const pushLocal = queueWrite;
 async function saveRM(exId, v) {
   const p = S.perfiles[S.persona] || { rm: {} };
   const rm = { ...(p.rm || {}) }; if (v == null) delete rm[exId]; else rm[exId] = v;
-  S.perfiles[S.persona] = { rm };
-  try { if (db) await db.collection("perfiles").doc(S.persona).set({ rm }); else lsSet("m2.perfiles", S.perfiles); } catch {}
+  S.perfiles[S.persona] = { rm }; lsSet("m2.perfiles", S.perfiles);
+  try { if (db) await db.collection("perfiles").doc(S.persona).set({ rm }); } catch {}
 }
 async function delSession(id) {
-  delete S.sesiones[id];
-  try { if (db) await db.collection("sesiones").doc(id).delete(); else lsSet("m2.sesiones", S.sesiones); } catch {}
+  delete S.sesiones[id]; gone.add(id); delete seen[id]; backup();
+  try { if (db) await db.collection("sesiones").doc(id).delete(); } catch {}
   if (id === sid()) { loadCur(); renderEntreno(); }
-  renderHist();
+  renderHist(); renderPeople();
 }
 function setSync() {
   $("sync").textContent = mode === "db" ? "Guardado en la nube · José y Mayra ven los mismos datos" : "Guardado solo en este dispositivo";
 }
 function onRemote() {
   const editing = document.activeElement && $("entreno").contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
-  if (!dirty && !saving && !editing) { loadCur(); if (S.tab === "entreno") renderEntreno(); }
+  if (!dirty && !editing) { loadCur(); if (S.tab === "entreno") renderEntreno(); }
   if (S.tab === "hist") renderHist();
+  renderPeople();
+}
+function mergeRemote(server) {
+  const m = {}, toPush = [];
+  for (const id in server) { if (gone.has(id)) { if (db) db.collection("sesiones").doc(id).delete().catch(() => {}); continue; } m[id] = server[id]; seen[id] = server[id].act || 0; }
+  for (const id in S.sesiones) {
+    const loc = S.sesiones[id], la = loc.act || 0;
+    if (m[id]) { if (la > (m[id].act || 0)) { m[id] = loc; toPush.push(id); } continue; }
+    if (seen[id] != null && la <= seen[id]) { delete seen[id]; continue; } // borrado en el otro móvil
+    m[id] = loc; toPush.push(id);
+  }
+  if (dirty) m[sid()] = S.sesiones[sid()] || m[sid()];
+  S.sesiones = m; backup();
+  toPush.forEach(pushLocal);
 }
 async function initStore() {
   let api = null;
   try { api = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch { api = null; }
-  if (!api) {
-    mode = "local";
-    S.sesiones = lsGet("m2.sesiones", {}); S.perfiles = lsGet("m2.perfiles", {});
-    setSync(); loadCur(); renderAll(); return;
-  }
+  if (!api) { mode = "local"; setSync(); return; }
   db = api; mode = "db";
-  const to = setTimeout(() => ($("sync").textContent = "No se puede conectar con la nube todavía. Lo que apuntes se guardará al reconectar."), 10000);
+  const to = setTimeout(() => ($("sync").textContent = "No se puede conectar con la nube todavía. Lo que apuntes queda guardado en este móvil."), 10000);
   db.collection("sesiones").onSnapshot((snap) => {
-    if (!snap.metadata.fromCache) { clearTimeout(to); setSync(); }
-    const m = {}; snap.docs.forEach((d) => (m[d.id] = d.data()));
-    if (dirty || saving) m[sid()] = S.sesiones[sid()] || m[sid()];
-    S.sesiones = m; onRemote();
-  }, () => { clearTimeout(to); $("sync").textContent = "Se perdió la conexión con la nube. Recarga la página."; });
+    if (snap.metadata.fromCache) return; // esperamos a la respuesta real de la nube
+    clearTimeout(to); setSync();
+    const server = {}; snap.docs.forEach((d) => (server[d.id] = d.data()));
+    mergeRemote(server); onRemote();
+  }, () => { clearTimeout(to); $("sync").textContent = "Se perdió la conexión con la nube. Lo apuntado sigue en este móvil; recarga la página."; });
   db.collection("perfiles").onSnapshot((snap) => {
-    const m = {}; snap.docs.forEach((d) => (m[d.id] = d.data()));
-    S.perfiles = m; onRemote();
+    if (snap.metadata.fromCache) return;
+    const m = { ...S.perfiles }; snap.docs.forEach((d) => (m[d.id] = d.data()));
+    S.perfiles = m; lsSet("m2.perfiles", m); onRemote();
   }, () => {});
+}
+function countDone(persona) {
+  const s = S.sesiones[`${persona}_${S.fecha}`]; let n = 0;
+  if (persona === S.persona && cur) { EX.forEach((ex) => cur.ej[ex.id].forEach((r) => r.ok && n++)); return n; }
+  if (s && s.ej) EX.forEach((ex) => (s.ej[ex.id] || []).forEach((r) => r && r.ok && n++));
+  return n;
+}
+function renderPeople() {
+  document.querySelectorAll(".people button").forEach((b) => {
+    const n = countDone(b.dataset.v);
+    b.textContent = (b.dataset.v === "jose" ? "José" : "Mayra") + (n ? ` · ${n}` : "");
+  });
 }
 
 /* ---------- timer ---------- */
@@ -543,7 +575,7 @@ $("entreno").addEventListener("click", (e) => {
   r.ok = !r.ok;
   row.classList.toggle("ok", r.ok); b.setAttribute("aria-pressed", r.ok);
   b.closest(".card").classList.toggle("done", cur.ej[ex.id].every((x) => x.ok));
-  renderProgress(); scheduleSave();
+  renderProgress(); renderPeople(); dirty = true; saveNow();
   if (r.ok) startTimer(restAfter(ex, i));
 });
 $("hist").addEventListener("click", (e) => {
@@ -558,7 +590,7 @@ $("hist").addEventListener("click", (e) => {
   if (t.dataset.yes) delSession(t.dataset.yes);
   if (t.dataset.no) renderHist();
 });
-async function flush() { if (dirty) { clearTimeout(saveT); await saveNow(); } }
+function flush() { if (dirty) saveNow(); }
 document.querySelectorAll(".people button").forEach((b) => (b.onclick = async () => {
   await flush(); S.persona = b.dataset.v; lsSet("m2.persona", S.persona); loadCur(); renderAll();
 }));
@@ -572,13 +604,14 @@ function setTab(tab) {
   tab === "entreno" ? renderEntreno() : renderHist();
 }
 function renderAll() {
-  document.body.dataset.p = S.persona; colCache = null;
+  document.body.dataset.p = S.persona; colCache = null; renderPeople();
   document.querySelectorAll(".people button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === S.persona));
   S.tab === "entreno" ? renderEntreno() : renderHist();
 }
 window.addEventListener("pagehide", () => { if (dirty) saveNow(); });
 
 $("fecha").value = S.fecha;
+S.sesiones = lsGet("m2.sesiones", {}); S.perfiles = lsGet("m2.perfiles", {});
 loadCur(); renderAll();
 initStore();
 </script>
