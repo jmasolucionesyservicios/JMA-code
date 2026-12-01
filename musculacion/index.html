@@ -529,20 +529,32 @@ function renderPeople() {
 /* ---------- timer: uno por persona, independientes ---------- */
 const TM = { jose: null, mayra: null };
 let tInt = null, actx = null, wake = null;
-// Pitidos de la cuenta atrás: a falta de 15″, 5″, 3, 2, 1 y uno largo y más agudo en 0 (¡go!).
+// Pitidos de la cuenta atrás: a falta de 15″, 5″, 3, 2, 1 y uno especial en 0 (¡go!).
 const MARKS = [15, 5, 3, 2, 1];
+// Sonido propio de cada uno:
+//  José  → "bip" seco y grave (onda cuadrada). Go: tono largo grave que sube.
+//  Mayra → doble "ding" agudo de campanita (onda senoidal). Go: arpegio de tres notas.
+const SOUNDS = {
+  jose:  { wave: "square",   tick: [[440, 0, 0.12]],                          go: [[440, 0, 0.7, 660]] },
+  mayra: { wave: "sine",     tick: [[1320, 0, 0.08], [1760, 0.1, 0.1]],        go: [[1320, 0, 0.18], [1760, 0.16, 0.18], [2350, 0.32, 0.5]] },
+};
+function tone(freq, start, dur, wave, toFreq) {
+  const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + start;
+  o.type = wave; o.frequency.setValueAtTime(freq, t0);
+  if (toFreq) o.frequency.linearRampToValueAtTime(toFreq, t0 + dur * 0.6);
+  const vol = wave === "square" ? 0.12 : 0.35;
+  o.connect(g); g.connect(actx.destination);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
 function beep(n, who, go) {
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    for (let k = 0; k < n; k++) {
-      const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + k * 0.25;
-      o.frequency.value = (who === "mayra" ? 660 : 880) * (go ? 1.5 : 1); o.connect(g); g.connect(actx.destination);
-      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); const d = go ? 0.6 : 0.15;
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
-      o.start(t0); o.stop(t0 + d + 0.02);
-    }
+    const snd = SOUNDS[who] || SOUNDS.jose;
+    (go ? snd.go : snd.tick).forEach(([f, st, d, f2]) => tone(f, st, d, snd.wave, f2));
   } catch {}
-  try { navigator.vibrate && navigator.vibrate(go ? [400] : 120); } catch {}
+  try { navigator.vibrate && navigator.vibrate(go ? (who === "mayra" ? [150, 80, 150, 80, 300] : [450]) : (who === "mayra" ? [60, 60, 60] : 140)); } catch {}
 }
 function startTimer(who, r) {
   TM[who] = { ...r, end: Date.now() + r.total * 1000, beeped: {} };
