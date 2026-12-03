@@ -134,13 +134,13 @@ function renderAths(){
     <button data-rm="${i}" ${S.aths.length>1?'':'disabled'} aria-label="Quitar">✕</button></div>`).join('');
 }
 const foot=s=>S.aths.map(a=>{const g=serieAvg(s,a.id);return `<td><span class="num">${g?g.k.toFixed(1):'–'}</span><span class="t">${g?fmt(g.t):''}</span></td>`}).join('');
-const left=()=>timer.dur-(Date.now()-timer.t0)/1000;
+const left=t=>t.dur-(Date.now()-t.t0)/1000;
 function restBtn(si,a){
-  const s=S.series[si],live=timer&&timer.si===si&&timer.id===a.id,r=s.r[a.id];
-  const val=live?mmss(left()):(r!=null?mmss(r):mmss(S.rest*60));
+  const s=S.series[si],tk=si+','+a.id,live=timers[tk],r=s.r[a.id];
+  const val=live?mmss(left(live)):(r!=null?mmss(r):mmss(S.rest*60));
   const lbl=live?'Parar':(r!=null?'Descansó':'Descanso');
   const main=`<button class="main ${live?'run':''}" data-rest="${si},${a.id}"><span>${lbl} ${esc(a.name)}</span><span class="num">${val}</span></button>`;
-  return `<div class="rb">${live?`<button class="adj" data-adj="-15">−15</button>${main}<button class="adj" data-adj="15">+15</button>`:main}</div>`;
+  return `<div class="rb">${live?`<button class="adj" data-adj="-15" data-tk="${tk}">−15</button>${main}<button class="adj" data-adj="15" data-tk="${tk}">+15</button>`:main}</div>`;
 }
 function render(){
   renderBoard();renderAths();
@@ -176,10 +176,13 @@ const pip=()=>{tone(880,.12);vib(80)};
 const fin=()=>{tone(1320,.9);vib([500])};
 
 // cronómetro de descanso
-let timer=null,tick=null;
-function stopTimer(){if(!timer)return;S.series[timer.si].r[timer.id]=Math.round((Date.now()-timer.t0)/1000);timer=null;clearInterval(tick);save();render()}
-function step(){
-  if(!timer)return;const l=left(),sec=Math.ceil(l);
+// varios relojes a la vez: uno por atleta y serie, cada uno independiente
+const timers={};
+function stopTimer(tk){const t=timers[tk];if(!t)return;S.series[t.si].r[t.id]=Math.round((Date.now()-t.t0)/1000);delete timers[tk];save();render()}
+function dropTimers(f){for(const k in timers)if(f(timers[k]))delete timers[k]}
+setInterval(()=>{for(const k in timers)step(timers[k])},200);
+function step(timer){
+  const l=left(timer),sec=Math.ceil(l);
   if(sec!==timer.last){
     if(sec===15&&timer.last>15)warn15();
     else if(sec>=1&&sec<=5&&timer.last>sec)pip();
@@ -191,20 +194,19 @@ function step(){
 }
 document.addEventListener('click',e=>{
   const adj=e.target.closest('[data-adj]');
-  if(adj&&timer){timer.dur=Math.max(0,timer.dur+ +adj.dataset.adj);timer.last=Math.ceil(left());step();return}
+  if(adj){const t=timers[adj.dataset.tk];if(t){t.dur=Math.max(0,t.dur+ +adj.dataset.adj);t.last=Math.ceil(left(t));step(t)}return}
   const mv=e.target.closest('[data-mv]');
   if(mv){const[i,d]=mv.dataset.mv.split(',').map(Number);const j=i+d;[S.aths[i],S.aths[j]]=[S.aths[j],S.aths[i]];save();render();document.querySelector(`[data-mv="${j},${d}"]`)?.focus();return}
   const rm=e.target.closest('[data-rm]');
-  if(rm){const a=S.aths[+rm.dataset.rm];ask(`¿Quitar a ${a.name}? Se borran sus datos.`,()=>{S.aths.splice(+rm.dataset.rm,1);S.series.forEach(s=>{delete s.v[a.id];delete s.r[a.id]});if(timer&&timer.id===a.id){clearInterval(tick);timer=null}save();render()});return}
+  if(rm){const a=S.aths[+rm.dataset.rm];ask(`¿Quitar a ${a.name}? Se borran sus datos.`,()=>{S.aths.splice(+rm.dataset.rm,1);S.series.forEach(s=>{delete s.v[a.id];delete s.r[a.id]});dropTimers(t=>t.id===a.id);save();render()});return}
   const b=e.target.closest('[data-rest]');if(!b)return;
   const[si,id]=b.dataset.rest.split(',');
   try{ac=ac||new AudioContext();ac.resume()}catch(x){}
-  if(timer&&timer.si===+si&&timer.id===id)return stopTimer();
-  if(timer)stopTimer();
+  const tk=si+','+id;
+  if(timers[tk])return stopTimer(tk);
   delete S.series[+si].r[id];
-  timer={si:+si,id,t0:Date.now(),dur:S.rest*60,last:Infinity};
-  tick=setInterval(step,200);
-  render();step();
+  timers[tk]={si:+si,id,t0:Date.now(),dur:S.rest*60,last:Infinity};
+  render();step(timers[tk]);
 });
 
 $('cDist').addEventListener('change',e=>{const d=e.target.value.split(/[,+\s]+/).map(Number).filter(x=>x>0);if(d.length){S.dist=d;save()}render()});
@@ -213,8 +215,8 @@ $('cRest').addEventListener('change',e=>{const r=num(e.target.value);if(r){S.res
 function ask(t,fn){$('dlgTxt').textContent=t;const d=$('dlg');d.showModal();$('dlgOk').onclick=()=>{d.close();fn()};$('dlgNo').onclick=()=>d.close()}
 $('addA').onclick=()=>{S.aths.push({id:uid(),name:'Atleta '+(S.aths.length+1)});save();render();const ins=document.querySelectorAll('[data-an]');const l=ins[ins.length-1];l.focus();l.select()};
 $('add').onclick=()=>{S.series.push(mk());save();render();document.querySelector('.serie:last-child input').focus()};
-$('del').onclick=()=>{if(S.series.length>1)ask(`¿Quitar la serie ${S.series.length}?`,()=>{if(timer&&timer.si===S.series.length-1){clearInterval(tick);timer=null}S.series.pop();save();render()})};
-$('reset').onclick=()=>ask('¿Borrar todas las velocidades y descansos? (Se quedan los atletas.)',()=>{if(timer){clearInterval(tick);timer=null}S.series=[mk()];save();render()});
+$('del').onclick=()=>{if(S.series.length>1)ask(`¿Quitar la serie ${S.series.length}?`,()=>{dropTimers(t=>t.si===S.series.length-1);S.series.pop();save();render()})};
+$('reset').onclick=()=>ask('¿Borrar todas las velocidades y descansos? (Se quedan los atletas.)',()=>{dropTimers(()=>true);S.series=[mk()];save();render()});
 $('copy').onclick=async e=>{
   const L=[`Series en cinta — ${new Date().toLocaleDateString('es')}`,`${S.series.length} × (${S.dist.join('+')} m), rec ${S.rest}′`,''];
   S.series.forEach((s,si)=>{L.push(`Serie ${si+1}`);S.aths.forEach(a=>{const g=serieAvg(s,a.id);L.push(`  ${a.name}: ${S.dist.map((m,i)=>num(V(s,a.id)[i])??'–').join(' / ')} km/h · media ${g?g.k.toFixed(1):'–'}${s.r[a.id]!=null?' · descanso '+mmss(s.r[a.id]):''}`)})});
